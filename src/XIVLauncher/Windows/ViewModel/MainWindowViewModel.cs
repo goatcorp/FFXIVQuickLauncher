@@ -196,11 +196,19 @@ namespace XIVLauncher.Windows.ViewModel
             });
         }
 
+        private static bool IsGamePathReachable(DirectoryInfo gamePath)
+        {
+            if (gamePath == null)
+                return false;
+
+            return Directory.Exists(gamePath.FullName) || gamePath.Root.Exists;
+        }
+
         private async Task Login(string username, string password, bool isOtp, bool isSteam, bool doingAutoLogin, AfterLoginAction action)
         {
             ProblemCheck.RunCheck(_window);
 
-            if (App.Settings.GamePath == null || !Directory.Exists(App.Settings.GamePath.FullName))
+            if (!IsGamePathReachable(App.Settings.GamePath))
             {
                 CustomMessageBox.Builder
                     .NewFrom(Loc.Localize("GamePathNotFoundError", "The game folder set in XIVLauncher could not be found or could not be accessed.\n\n"

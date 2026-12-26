@@ -254,18 +254,30 @@ public static class PlatformHelpers
             throw new ArgumentNullException(nameof(info));
         }
 
+        var existingDir = GetNearestExisting(info);
+
         if (!OperatingSystem.IsWindows())
         {
-            return new DriveInfo(info.FullName).AvailableFreeSpace;
+            return new DriveInfo(existingDir.FullName).AvailableFreeSpace;
         }
 
         ulong dummy = 0;
 
-        if (!GetDiskFreeSpaceEx(info.FullName, out ulong freeSpace, out dummy, out dummy))
+        if (!GetDiskFreeSpaceEx(existingDir.FullName, out ulong freeSpace, out dummy, out dummy))
         {
             throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
         }
 
         return (long)freeSpace;
+    }
+
+    private static DirectoryInfo GetNearestExisting(DirectoryInfo dir)
+    {
+        while (!Directory.Exists(dir.FullName) && dir.Parent != null)
+        {
+            dir = dir.Parent;
+        }
+
+        return dir;
     }
 }
