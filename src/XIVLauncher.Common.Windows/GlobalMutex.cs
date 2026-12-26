@@ -47,6 +47,11 @@ public sealed class GlobalMutex : IDisposable
                 mutex = new Mutex(true, mutexName, out var createdNew);
                 owned = createdNew || TryAcquire(mutex);
             }
+            catch (UnauthorizedAccessException)
+            {
+                acquired.SetResult(false);
+                return;
+            }
             catch (Exception ex)
             {
                 acquired.SetException(ex);

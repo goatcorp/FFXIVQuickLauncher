@@ -33,6 +33,8 @@ namespace XIVLauncher.Windows.ViewModel
 {
     internal class MainWindowViewModel : INotifyPropertyChanged
     {
+        private const string PatchMutexId = "XivLauncherIsPatching";
+
         private readonly Window _window;
 
         private readonly Task<GateStatus> loginStatusTask;
@@ -935,7 +937,7 @@ namespace XIVLauncher.Windows.ViewModel
 
         private async Task<bool> RepairGame(Launcher.LoginResult loginResult)
         {
-            using var mutex = new GlobalMutex($"{App.Settings.GamePath}{App.Settings.PatchPath}");
+            using var mutex = new GlobalMutex(PatchMutexId);
             var doLogin = false;
 
             if (mutex.IsOwned)
@@ -1349,7 +1351,7 @@ namespace XIVLauncher.Windows.ViewModel
 
         private async Task<bool> TryHandlePatchAsync(Repository repository, PatchListEntry[] pendingPatches, string sid)
         {
-            using var mutex = new GlobalMutex($"{App.Settings.GamePath}{App.Settings.PatchPath}");
+            using var mutex = new GlobalMutex(PatchMutexId);
 
             if (!mutex.IsOwned)
             {
