@@ -306,9 +306,6 @@ namespace XIVLauncher.Common.Dalamud
             return Repository.Ffxiv.GetVer(gamePath) == info.SupportedGameVer;
         }
 
-        private static string GetBetaTrackName(string betaKind) =>
-            string.IsNullOrEmpty(betaKind) ? "staging" : betaKind;
-
         private async Task<(DalamudVersionInfo? release, DalamudVersionInfo? staging)> GetVersionInfo(string? betaKind, string? betaKey)
         {
             using var message = new HttpRequestMessage(HttpMethod.Get, DalamudLauncher.REMOTE_BASE + $"release&bucket={this.RolloutBucket}");
@@ -326,7 +323,7 @@ namespace XIVLauncher.Common.Dalamud
 
             if (!string.IsNullOrEmpty(betaKey) && !string.IsNullOrEmpty(betaKind))
             {
-                using var versionInfoJsonStaging = await this.client.GetAsync(DalamudLauncher.REMOTE_BASE + GetBetaTrackName(betaKind)).ConfigureAwait(false);
+                using var versionInfoJsonStaging = await this.client.GetAsync(DalamudLauncher.REMOTE_BASE + betaKind).ConfigureAwait(false);
 
                 if (versionInfoJsonStaging.IsSuccessStatusCode)
                 {
@@ -334,7 +331,7 @@ namespace XIVLauncher.Common.Dalamud
                 }
                 else if (versionInfoJsonStaging.StatusCode != HttpStatusCode.BadRequest)
                 {
-                    Log.Warning("[DUPDATE] Could not get version info for track {Track}: {StatusCode}", GetBetaTrackName(betaKind), versionInfoJsonStaging.StatusCode);
+                    Log.Warning("[DUPDATE] Could not get version info for track {Track}: {StatusCode}", betaKind, versionInfoJsonStaging.StatusCode);
                 }
             }
 
