@@ -16,6 +16,9 @@ public class HttpClientDownloadWithProgress
 
     public event ProgressChangedHandler? ProgressChanged;
 
+    // Independent of the UI's 100-read reporting interval.
+    internal Action<long, long>? BytesWritten { get; set; }
+
     public HttpClientDownloadWithProgress(HttpClient client, string downloadUrl, string destinationFilePath)
     {
         this.downloadUrl = downloadUrl;
@@ -77,6 +80,8 @@ public class HttpClientDownloadWithProgress
             await fileStream.WriteAsync(buffer, 0, bytesRead).ConfigureAwait(false);
 
             totalBytesRead += bytesRead;
+            if (totalDownloadSize.HasValue)
+                this.BytesWritten?.Invoke(totalDownloadSize.Value, totalBytesRead);
             readCount += 1;
 
             if (readCount % 100 == 0)

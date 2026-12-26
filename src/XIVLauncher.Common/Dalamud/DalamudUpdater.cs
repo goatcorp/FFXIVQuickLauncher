@@ -28,6 +28,7 @@ namespace XIVLauncher.Common.Dalamud
         private static readonly TimeSpan RetryBackoff = TimeSpan.FromSeconds(10);
 
         private readonly object runLock = new();
+        private readonly System.Collections.Generic.HashSet<string> attemptedSlowRetries = new();
         private bool isRunning;
 
         private (string? BetaKind, string? BetaKey)? pendingRun;
@@ -222,6 +223,7 @@ namespace XIVLauncher.Common.Dalamud
         {
             while (true)
             {
+                this.attemptedSlowRetries.Clear();
                 this.ResolvedBranch = null;
                 this.IsStaging = false;
                 this.EnsurementException = null;
@@ -788,7 +790,63 @@ namespace XIVLauncher.Common.Dalamud
             var downloader = new HttpClientDownloadWithProgress(this.client, url, path);
             downloader.ProgressChanged += this.ReportOverlayProgress;
 
-            await downloader.Download().ConfigureAwait(false);
+            const string prefix = "https://kamori.goats.dev/File/Get/";
+            if (!url.StartsWith(prefix, StringComparison.Ordinal) ||
+                url.Length != prefix.Length + 64 || !url.Substring(prefix.Length).All(Uri.IsHexDigit) ||
+                this.attemptedSlowRetries.Contains(url))
+            {
+                await downloader.Download().ConfigureAwait(false);
+                return;
+            }
+
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var windowStart = TimeSpan.Zero;
+            long windowBytes = 0;
+            var slowIntervals = 0;
+            downloader.BytesWritten = (total, written) =>
+            {
+                var now = clock.Elapsed;
+                if (now.TotalSeconds < 15)
+                    return;
+
+                var elapsed = (now - windowStart).TotalSeconds;
+                if (windowStart == TimeSpan.Zero || elapsed >= 15)
+                {
+                    // Require three consecutive slow intervals. A healthy interval
+                    // starts a fresh observation period.
+                    if (windowStart != TimeSpan.Zero && (written - windowBytes) / elapsed < 64 * 1024)
+                        slowIntervals++;
+                    else
+                        slowIntervals = 0;
+
+                    var remaining = total - written;
+                    if (slowIntervals >= 3 && remaining >= 1024 * 1024 &&
+                        remaining > 120 * (written - windowBytes) / elapsed)
+                        throw new SlowTransferException();
+
+                    windowStart = now;
+                    windowBytes = written;
+                }
+            };
+
+            try
+            {
+                await downloader.Download().ConfigureAwait(false);
+            }
+            catch (SlowTransferException)
+            {
+                // Download has disposed the response and partial file. FileMode.Create
+                // truncates it for the retry. Let the outer updater handle failures.
+                this.attemptedSlowRetries.Add(url);
+                Log.Information("[DUPDATE] Sustained slow transfer, retrying package via Kamori proxy");
+                var retry = new HttpClientDownloadWithProgress(this.client, url.Replace("/File/Get/", "/File/GetProxy/"), path);
+                retry.ProgressChanged += this.ReportOverlayProgress;
+                await retry.Download().ConfigureAwait(false);
+            }
+        }
+
+        private sealed class SlowTransferException : IOException
+        {
         }
     }
 
