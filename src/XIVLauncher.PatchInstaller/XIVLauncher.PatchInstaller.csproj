@@ -41,7 +41,6 @@
     <PackageReference Include="Serilog.Sinks.File" />
     <PackageReference Include="SharedMemory" />
     <PackageReference Include="System.CommandLine" />
-    <PackageReference Include="System.Threading.Channels" />
   </ItemGroup>
 
   <ItemGroup>

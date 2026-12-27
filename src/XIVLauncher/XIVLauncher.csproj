@@ -72,14 +72,10 @@
     <PackageReference Include="Dragablz" />
     <PackageReference Include="Extended.Wpf.Toolkit" />
     <PackageReference Include="MaterialDesignThemes" />
-    <PackageReference Include="Microsoft.CSharp" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Sinks.Async" />
     <PackageReference Include="Serilog.Sinks.Debug" />
     <PackageReference Include="Serilog.Sinks.File" />
-    <PackageReference Include="System.Collections.Immutable" />
-    <PackageReference Include="System.Drawing.Common" />
-    <PackageReference Include="System.Text.Encodings.Web" />
     <PackageReference Include="Velopack" />
   </ItemGroup>
 
