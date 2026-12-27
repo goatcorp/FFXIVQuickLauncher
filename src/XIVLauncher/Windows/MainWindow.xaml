@@ -34,7 +34,8 @@
                     <materialDesign:FadeWipe />
                 </materialDesign:TransitionerSlide.ForwardWipe>
                 <windows:SettingsControl x:Name="SettingsControl"
-                                         SettingsDismissed="SettingsControl_OnSettingsDismissed" CloseMainWindowGracefully="SettingsControl_OnCloseMainWindowGracefully"/>
+                                         SettingsDismissed="SettingsControl_OnSettingsDismissed" CloseMainWindowGracefully="SettingsControl_OnCloseMainWindowGracefully"
+                                         BackupRestored="SettingsControl_OnBackupRestored"/>
             </materialDesign:TransitionerSlide>
 
             <materialDesign:TransitionerSlide>

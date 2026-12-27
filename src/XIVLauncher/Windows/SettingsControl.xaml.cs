@@ -28,6 +28,7 @@ namespace XIVLauncher.Windows
     {
         public event EventHandler SettingsDismissed;
         public event EventHandler CloseMainWindowGracefully;
+        public event EventHandler BackupRestored;
 
         private SettingsControlViewModel ViewModel => DataContext as SettingsControlViewModel;
 
@@ -528,15 +529,12 @@ namespace XIVLauncher.Windows
                 return;
             }
 
-            var dlg = new OpenFileDialog
+            var dlg = new SaveFileDialog
             {
-                Multiselect = false,
                 Title = "Select a location to save the backup file",
                 Filter = $"XIVLauncher Backup File (*{Backup.BACKUP_EXTENSION})|*{Backup.BACKUP_EXTENSION}",
-                ValidateNames = false,
-                CheckFileExists = false,
                 CheckPathExists = true,
-                FileName = $"xiv_{DateTime.Now:M_d_yy_HH_MM}" + Backup.BACKUP_EXTENSION
+                FileName = $"xiv_{DateTime.Now:M_d_yy_HH_mm}" + Backup.BACKUP_EXTENSION
             };
 
             if (!dlg.ShowDialog(parent).GetValueOrDefault(false))
@@ -645,6 +643,7 @@ namespace XIVLauncher.Windows
 
                 App.SetupSettings();
                 this.ReloadSettings();
+                BackupRestored?.Invoke(this, EventArgs.Empty);
 
                 CustomMessageBox.Show(Loc.Localize("BackupRestoreSuccess", "Backup restored successfully."), "XIVLauncher", parentWindow: parent);
             }

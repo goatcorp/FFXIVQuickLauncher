@@ -592,6 +592,17 @@ namespace XIVLauncher.Windows
             Task.Run(SetupHeadlines);
         }
 
+        private void SettingsControl_OnBackupRestored(object sender, EventArgs e)
+        {
+            Model.ReloadAccounts();
+            _accountManager = Model.AccountManager;
+
+            var savedAccount = _accountManager.CurrentAccount;
+
+            if (savedAccount != null)
+                SwitchAccount(savedAccount, false);
+        }
+
         private void FakeStart_OnClick(object sender, RoutedEventArgs e)
         {
             _ = Model.StartGameAndAddon(new Launcher.LoginResult

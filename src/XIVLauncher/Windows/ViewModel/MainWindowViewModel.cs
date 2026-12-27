@@ -111,6 +111,11 @@ namespace XIVLauncher.Windows.ViewModel
             });
         }
 
+        public void ReloadAccounts()
+        {
+            AccountManager = new AccountManager(App.Settings);
+        }
+
         private Action<object> GetLoginFunc(AfterLoginAction action)
         {
             return p =>
