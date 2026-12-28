@@ -5,11 +5,15 @@ using System.Threading;
 using System.Threading.Tasks;
 using Serilog;
 using XIVLauncher.Aria;
+using XIVLauncher.Aria.Attributes;
 
 namespace XIVLauncher.Common.Game.Patch.Acquisition.Aria;
 
 public class AriaPatchAcquisitionTask(AriaManager manager, string url, FileInfo target) : PatchAcquisitionTask
 {
+    private const int MaxStatusFailures = 5;
+    private const int StatusPollMs = 500;
+
     private readonly CancellationTokenSource cts = new();
     private readonly object gidLock = new();
     private string? gid;
@@ -52,11 +56,29 @@ public class AriaPatchAcquisitionTask(AriaManager manager, string url, FileInfo 
 
             _ = Task.Run(async () =>
             {
+                var failures = 0;
+
                 while (!this.cts.IsCancellationRequested)
                 {
                     try
                     {
-                        var status = await manager.GetStatus(this.gid);
+                        var status = await TryGetStatus(this.gid);
+
+                        if (status == null)
+                        {
+                            failures++;
+
+                            if (failures >= MaxStatusFailures)
+                            {
+                                this.OnComplete(AcquisitionResult.Error);
+                                return;
+                            }
+
+                            Thread.Sleep(StatusPollMs);
+                            continue;
+                        }
+
+                        failures = 0;
 
                         if (status.Status == "complete")
                         {
@@ -90,15 +112,28 @@ public class AriaPatchAcquisitionTask(AriaManager manager, string url, FileInfo 
                     }
                     catch (Exception ex)
                     {
-                        Log.Error(ex, "[ARIA] Failed to get status for GID# {Gid} ({Url})", this.gid, url);
+                        Log.Error(ex, "[ARIA] Failed to handle status for GID# {Gid} ({Url})", this.gid, url);
                         this.OnComplete(AcquisitionResult.Error);
                         return;
                     }
 
-                    Thread.Sleep(500);
+                    Thread.Sleep(StatusPollMs);
                 }
             }, this.cts.Token);
         });
+    }
+
+    private async Task<AriaStatus?> TryGetStatus(string statusGid)
+    {
+        try
+        {
+            return await manager.GetStatus(statusGid);
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "[ARIA] Failed to get status for GID# {Gid} ({Url})", statusGid, url);
+            return null;
+        }
     }
 
     public override async Task CancelAsync()
