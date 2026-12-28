@@ -1,6 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
@@ -91,6 +92,59 @@ public static class PlatformHelpers
                 Log.Warning(ex, "Could not delete {Path}, try {Try}/{MaxTries}", dir.FullName, tries, DeleteTries);
                 Thread.Sleep(DeleteRetryDelay);
             }
+        }
+    }
+
+    private const int MoveTries = 10;
+    private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Extracts a zip file so that the target directory only appears once the extraction is fully complete and valid, by moving the extracted files.
+    /// </summary>
+    /// <param name="zipPath">The zip file to extract.</param>
+    /// <param name="target">The directory to create. Must not exist.</param>
+    /// <exception cref="IOException">The target already exists or could not be created.</exception>
+    internal static void ExtractToNewDirectory(string zipPath, DirectoryInfo target)
+    {
+        var staging = new DirectoryInfo($"{target.FullName}_{Guid.NewGuid():N}");
+
+        try
+        {
+            ZipFile.ExtractToDirectory(zipPath, staging.FullName);
+            MoveDirectory(staging.FullName, target.FullName);
+        }
+        finally
+        {
+            DeleteStagingDirectory(staging);
+        }
+    }
+
+    private static void MoveDirectory(string source, string target)
+    {
+        for (var tries = 1;; tries++)
+        {
+            try
+            {
+                Directory.Move(source, target);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && tries < MoveTries && !Directory.Exists(target))
+            {
+                Log.Warning(ex, "Could not move {Path}, try {Try}/{MaxTries}", source, tries, MoveTries);
+                Thread.Sleep(MoveRetryDelay);
+            }
+        }
+    }
+
+    private static void DeleteStagingDirectory(DirectoryInfo dir)
+    {
+        try
+        {
+            ForceDeleteDirectory(dir);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not delete staging directory {Path}", dir.FullName);
         }
     }
 

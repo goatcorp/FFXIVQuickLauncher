@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
-using System.IO.Compression;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using Serilog;
@@ -99,7 +98,7 @@ namespace XIVLauncher.Common.Dalamud
                     throw new DalamudIntegrityException("Cannot replace assets while the game is running");
                 }
 
-                PlatformHelpers.DeleteAndRecreateDirectory(currentDir);
+                PlatformHelpers.ForceDeleteDirectory(currentDir);
 
                 // Wait for it to be gone
                 Thread.Sleep(1000);
@@ -114,12 +113,7 @@ namespace XIVLauncher.Common.Dalamud
                 try
                 {
                     await updater.DownloadFile(packageUrl, tempPath);
-
-                    using (var packageStream = File.OpenRead(tempPath))
-                    using (var packageArc = new ZipArchive(packageStream, ZipArchiveMode.Read))
-                    {
-                        packageArc.ExtractToDirectory(currentDir.FullName);
-                    }
+                    PlatformHelpers.ExtractToNewDirectory(tempPath, currentDir);
                 }
                 finally
                 {

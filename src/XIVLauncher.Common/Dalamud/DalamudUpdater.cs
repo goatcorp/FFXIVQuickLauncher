@@ -635,7 +635,6 @@ namespace XIVLauncher.Common.Dalamud
 
         private async Task DownloadDalamud(DirectoryInfo addonPath, DalamudVersionInfo version)
         {
-            // Ensure directory exists
             if (addonPath.Exists)
             {
                 if (GameHelpers.CheckIsGameOpen())
@@ -646,8 +645,6 @@ namespace XIVLauncher.Common.Dalamud
                 PlatformHelpers.ForceDeleteDirectory(addonPath);
             }
 
-            addonPath.Create();
-
             var downloadPath = PlatformHelpers.GetTempFileName();
 
             if (File.Exists(downloadPath))
@@ -656,7 +653,7 @@ namespace XIVLauncher.Common.Dalamud
             try
             {
                 await this.DownloadFile(version.DownloadUrl, downloadPath).ConfigureAwait(false);
-                ZipFile.ExtractToDirectory(downloadPath, addonPath.FullName);
+                PlatformHelpers.ExtractToNewDirectory(downloadPath, addonPath);
             }
             finally
             {
