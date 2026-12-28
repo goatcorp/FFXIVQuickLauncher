@@ -1,10 +1,14 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Security.Principal;
+using System.Threading;
+using Serilog;
 
 namespace XIVLauncher.Common.Util;
 
@@ -34,6 +38,22 @@ public static class PlatformHelpers
         return Path.Combine(Path.GetTempPath(), "xivlauncher_" + Guid.NewGuid());
     }
 
+    /// <summary>
+    ///     Deletes a temporary file without throwing, for use in finally blocks.
+    /// </summary>
+    /// <param name="path">The file to delete. May not exist.</param>
+    public static void DeleteTempFile(string path)
+    {
+        try
+        {
+            File.Delete(path);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not delete temp file {Path}", path);
+        }
+    }
+
     public static void DeleteAndRecreateDirectory(DirectoryInfo dir)
     {
         if (!dir.Exists)
@@ -42,8 +62,109 @@ public static class PlatformHelpers
         }
         else
         {
-            dir.Delete(true);
+            ForceDeleteDirectory(dir);
             dir.Create();
+        }
+    }
+
+    private const int DeleteTries = 3;
+    private static readonly TimeSpan DeleteRetryDelay = TimeSpan.FromSeconds(1);
+
+    internal static void ForceDeleteDirectory(DirectoryInfo dir)
+    {
+        for (var tries = 1;; tries++)
+        {
+            dir.Refresh();
+
+            if (!dir.Exists)
+            {
+                return;
+            }
+
+            try
+            {
+                ClearReadOnly(dir);
+                dir.Delete(true);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && tries < DeleteTries)
+            {
+                Log.Warning(ex, "Could not delete {Path}, try {Try}/{MaxTries}", dir.FullName, tries, DeleteTries);
+                Thread.Sleep(DeleteRetryDelay);
+            }
+        }
+    }
+
+    private const int MoveTries = 10;
+    private static readonly TimeSpan MoveRetryDelay = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Extracts a zip file so that the target directory only appears once the extraction is fully complete and valid, by moving the extracted files.
+    /// </summary>
+    /// <param name="zipPath">The zip file to extract.</param>
+    /// <param name="target">The directory to create. Must not exist.</param>
+    /// <exception cref="IOException">The target already exists or could not be created.</exception>
+    internal static void ExtractToNewDirectory(string zipPath, DirectoryInfo target)
+    {
+        var staging = new DirectoryInfo($"{target.FullName}_{Guid.NewGuid():N}");
+
+        try
+        {
+            ZipFile.ExtractToDirectory(zipPath, staging.FullName);
+            MoveDirectory(staging.FullName, target.FullName);
+        }
+        finally
+        {
+            DeleteStagingDirectory(staging);
+        }
+    }
+
+    private static void MoveDirectory(string source, string target)
+    {
+        for (var tries = 1;; tries++)
+        {
+            try
+            {
+                Directory.Move(source, target);
+                return;
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or IOException && tries < MoveTries && !Directory.Exists(target))
+            {
+                Log.Warning(ex, "Could not move {Path}, try {Try}/{MaxTries}", source, tries, MoveTries);
+                Thread.Sleep(MoveRetryDelay);
+            }
+        }
+    }
+
+    private static void DeleteStagingDirectory(DirectoryInfo dir)
+    {
+        try
+        {
+            ForceDeleteDirectory(dir);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Could not delete staging directory {Path}", dir.FullName);
+        }
+    }
+
+    private static void ClearReadOnly(DirectoryInfo dir)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var entries = dir.EnumerateFileSystemInfos("*", SearchOption.AllDirectories).Append(dir);
+
+        foreach (var entry in entries)
+        {
+            if (!entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+            {
+                continue;
+            }
+
+            entry.Attributes &= ~FileAttributes.ReadOnly;
         }
     }
 
@@ -83,17 +204,17 @@ public static class PlatformHelpers
 
     public static bool IsElevated()
     {
-        switch (Environment.OSVersion.Platform)
+        if (OperatingSystem.IsWindows())
         {
-            case PlatformID.Win32NT:
-                return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
-
-            case PlatformID.Unix:
-                return geteuid() == 0;
-
-            default:
-                return false;
+            return new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator);
         }
+
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            return geteuid() == 0;
+        }
+
+        return false;
     }
 
     /// <summary>
@@ -169,7 +290,6 @@ public static class PlatformHelpers
         return ((IPEndPoint)socket.LocalEndPoint).Port;
     }
 
-#if WINDOWS
     /*
      * WINE: The APIs DriveInfo uses are buggy on Wine. Let's just use the kernel32 API instead.
      */
@@ -188,26 +308,30 @@ public static class PlatformHelpers
             throw new ArgumentNullException(nameof(info));
         }
 
+        var existingDir = GetNearestExisting(info);
+
+        if (!OperatingSystem.IsWindows())
+        {
+            return new DriveInfo(existingDir.FullName).AvailableFreeSpace;
+        }
+
         ulong dummy = 0;
 
-        if (!GetDiskFreeSpaceEx(info.FullName, out ulong freeSpace, out dummy, out dummy))
+        if (!GetDiskFreeSpaceEx(existingDir.FullName, out ulong freeSpace, out dummy, out dummy))
         {
             throw new System.ComponentModel.Win32Exception(System.Runtime.InteropServices.Marshal.GetLastWin32Error());
         }
 
         return (long)freeSpace;
     }
-#else
-        public static long GetDiskFreeSpace(DirectoryInfo info)
+
+    private static DirectoryInfo GetNearestExisting(DirectoryInfo dir)
+    {
+        while (!Directory.Exists(dir.FullName) && dir.Parent != null)
         {
-            if (info == null)
-            {
-                throw new ArgumentNullException(nameof(info));
-            }
-
-            DriveInfo drive = new DriveInfo(info.FullName);
-
-            return drive.AvailableFreeSpace;
+            dir = dir.Parent;
         }
-#endif
+
+        return dir;
+    }
 }

@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -49,6 +49,9 @@ namespace XIVLauncher
 
             [CommandLine.Option("noautologin", Required = false, HelpText = "Disable autologin.")]
             public bool NoAutoLogin { get; set; }
+
+            [CommandLine.Option("autologin", Required = false, HelpText = "Enable autologin.")]
+            public bool AutoLogin { get; set; }
 
             [CommandLine.Option("gen-localizable", Required = false, HelpText = "Generate localizable files.")]
             public bool DoGenerateLocalizables { get; set; }
@@ -101,6 +104,7 @@ namespace XIVLauncher
         private MainWindow mainWindow;
 
         public static bool GlobalIsDisableAutologin { get; private set; }
+        public static bool GlobalIsAutologin { get; private set; }
         public static byte[] GlobalSteamTicket { get; private set; }
         public static DalamudUpdater DalamudUpdater { get; private set; }
 
@@ -211,13 +215,13 @@ namespace XIVLauncher
 
                     Settings.DalamudRolloutBucket = DalamudUpdater.RolloutBucket;
 
-                    var dalamudWindowThread = new Thread(DalamudOverlayThreadStart);
+                    var overlayReady = new ManualResetEventSlim(false);
+                    var dalamudWindowThread = new Thread(() => DalamudOverlayThreadStart(overlayReady));
                     dalamudWindowThread.SetApartmentState(ApartmentState.STA);
                     dalamudWindowThread.IsBackground = true;
                     dalamudWindowThread.Start();
 
-                    while (DalamudUpdater.Overlay == null)
-                        Thread.Yield();
+                    overlayReady.Wait();
 
                     DalamudUpdater.Run(
                         Settings.DalamudBetaKind,
@@ -231,12 +235,13 @@ namespace XIVLauncher
         }
 
         // We need this because the main dispatcher is blocked by the main window/login task.
-        private static void DalamudOverlayThreadStart()
+        private static void DalamudOverlayThreadStart(ManualResetEventSlim overlayReady)
         {
             var overlay = new DalamudLoadingOverlay();
             overlay.Hide();
 
             DalamudUpdater.Overlay = overlay;
+            overlayReady.Set();
 
             System.Windows.Threading.Dispatcher.Run();
         }
@@ -343,6 +348,11 @@ namespace XIVLauncher
                 if (CommandLine.NoAutoLogin)
                 {
                     GlobalIsDisableAutologin = true;
+                }
+
+                if (CommandLine.AutoLogin)
+                {
+                    GlobalIsAutologin = true;
                 }
 
                 if (!string.IsNullOrEmpty(CommandLine.DoGenerateIntegrity))

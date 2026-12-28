@@ -46,6 +46,7 @@ namespace XIVLauncher.Windows
         private ObservableCollection<BannerDotInfo> _bannerDotList;
 
         private Timer _maintenanceQueueTimer;
+        private int _isMaintenanceQueueChecking;
 
         private AccountManager _accountManager;
 
@@ -268,7 +269,7 @@ namespace XIVLauncher.Windows
 
             this.SetDefaults();
 
-            _accountManager = new AccountManager(App.Settings);
+            _accountManager = Model.AccountManager;
 
             var savedAccount = _accountManager.CurrentAccount;
 
@@ -289,7 +290,7 @@ namespace XIVLauncher.Windows
                 App.Settings.AutologinEnabled = false;
             }
 
-            if (App.Settings.AutologinEnabled && savedAccount != null && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
+            if ((App.Settings.AutologinEnabled || App.GlobalIsAutologin) && !App.GlobalIsDisableAutologin && savedAccount is { SavePassword: true } && !Keyboard.Modifiers.HasFlag(ModifierKeys.Shift))
             {
                 Log.Information("Engaging Autologin...");
                 Model.TryLogin(savedAccount.UserName, savedAccount.Password,
@@ -437,6 +438,32 @@ namespace XIVLauncher.Windows
 
         private async void OnMaintenanceQueueTimerEvent(Object source, System.Timers.ElapsedEventArgs e)
         {
+            if (!_maintenanceQueueTimer.Enabled)
+            {
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _isMaintenanceQueueChecking, 1) == 1)
+            {
+                return;
+            }
+
+            try
+            {
+                await CheckMaintenanceQueue();
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Could not check maintenance queue");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _isMaintenanceQueueChecking, 0);
+            }
+        }
+
+        private async Task CheckMaintenanceQueue()
+        {
             var bootPatches = await _launcher.CheckBootVersion(App.Settings.GamePath);
 
             var gateStatus = false;
@@ -450,6 +477,11 @@ namespace XIVLauncher.Windows
                 // ignored
             }
 
+            if (!_maintenanceQueueTimer.Enabled)
+            {
+                return;
+            }
+
             var hasBootPatch = bootPatches.Length > 0;
             if (gateStatus || hasBootPatch)
             {
@@ -459,12 +491,23 @@ namespace XIVLauncher.Windows
                         "A patch for the official launcher was detected.\nThis usually means that there is a patch for the game as well.\n\nYou will now be logged in."), "XIVLauncher", parentWindow: this);
                 }
 
-                Dispatcher.Invoke(() =>
+                var isStillQueued = Dispatcher.Invoke(() =>
                 {
+                    if (!_maintenanceQueueTimer.Enabled)
+                    {
+                        return false;
+                    }
+
                     QuitMaintenanceQueueButton_OnClick(null, null);
 
                     Model.TryLogin(Model.Username, LoginPassword.Password, Model.IsOtp, Model.IsSteam, false, MainWindowViewModel.AfterLoginAction.Start);
+                    return true;
                 });
+
+                if (!isStillQueued)
+                {
+                    return;
+                }
 
                 Console.Beep(523, 150);
                 Thread.Sleep(25);
@@ -520,6 +563,7 @@ namespace XIVLauncher.Windows
             }
 
             switcher.OnAccountSwitchedEventHandler += OnAccountSwitchedEventHandler;
+            switcher.OnSavePasswordChangedEventHandler += OnSavePasswordChangedEventHandler;
 
             switcher.Show();
         }
@@ -529,17 +573,31 @@ namespace XIVLauncher.Windows
             SwitchAccount(e, true);
         }
 
+        private void OnSavePasswordChangedEventHandler(object sender, XivAccount e)
+        {
+            if (e.Id != _accountManager.CurrentAccount?.Id)
+                return;
+
+            Model.IsSavePassword = e.SavePassword;
+        }
+
         private void SwitchAccount(XivAccount account, bool saveAsCurrent)
         {
             Model.Username = account.UserName;
             Model.IsOtp = account.UseOtp;
             Model.IsSteam = account.UseSteamServiceAccount;
+            Model.IsSavePassword = account.SavePassword;
             Model.IsAutoLogin = App.Settings.AutologinEnabled;
 
             if (account.SavePassword)
             {
                 this.LoginPassword.Password = account.Password;
                 this.LoginPasswordVisible.Text = account.Password;
+            }
+            else
+            {
+                this.LoginPassword.Password = string.Empty;
+                this.LoginPasswordVisible.Text = string.Empty;
             }
 
             if (saveAsCurrent)
@@ -553,13 +611,24 @@ namespace XIVLauncher.Windows
             Task.Run(SetupHeadlines);
         }
 
+        private void SettingsControl_OnBackupRestored(object sender, EventArgs e)
+        {
+            Model.ReloadAccounts();
+            _accountManager = Model.AccountManager;
+
+            var savedAccount = _accountManager.CurrentAccount;
+
+            if (savedAccount != null)
+                SwitchAccount(savedAccount, false);
+        }
+
         private void FakeStart_OnClick(object sender, RoutedEventArgs e)
         {
             _ = Model.StartGameAndAddon(new Launcher.LoginResult
             {
                 OauthLogin = new Launcher.OauthLoginResult
                 {
-                    MaxExpansion = 4,
+                    MaxExpansion = 5,
                     Playable = true,
                     Region = 0,
                     SessionId = "0",

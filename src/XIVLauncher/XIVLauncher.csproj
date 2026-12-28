@@ -3,12 +3,12 @@
     <Product>XIVLauncher</Product>
     <AssemblyTitle>XIVLauncher</AssemblyTitle>
     <Description>Custom launcher for the most critically acclaimed MMO.</Description>
-    <VersionPrefix>7.0.20</VersionPrefix>
+    <VersionPrefix>7.1.0</VersionPrefix>
   </PropertyGroup>
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net9.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
     <Deterministic>true</Deterministic>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
@@ -72,14 +72,10 @@
     <PackageReference Include="Dragablz" />
     <PackageReference Include="Extended.Wpf.Toolkit" />
     <PackageReference Include="MaterialDesignThemes" />
-    <PackageReference Include="Microsoft.CSharp" />
     <PackageReference Include="Serilog" />
     <PackageReference Include="Serilog.Sinks.Async" />
     <PackageReference Include="Serilog.Sinks.Debug" />
     <PackageReference Include="Serilog.Sinks.File" />
-    <PackageReference Include="System.Collections.Immutable" />
-    <PackageReference Include="System.Drawing.Common" />
-    <PackageReference Include="System.Text.Encodings.Web" />
     <PackageReference Include="Velopack" />
   </ItemGroup>
 

@@ -28,6 +28,7 @@ namespace XIVLauncher.Windows
     {
         public event EventHandler SettingsDismissed;
         public event EventHandler CloseMainWindowGracefully;
+        public event EventHandler BackupRestored;
 
         private SettingsControlViewModel ViewModel => DataContext as SettingsControlViewModel;
 
@@ -44,15 +45,44 @@ namespace XIVLauncher.Windows
             ReloadSettings();
         }
 
-        private void OnResolvedBranchChanged(DalamudVersionInfo? branch)
+        private void UpdateBranchText(DalamudUpdater updater)
         {
-            this.Dispatcher.Invoke(() => { this.DalamudBranchTextBlock.Text = branch == null ? "Transmitting..." : $"{branch.DisplayName} ({branch.Track})"; });
+            _ = this.Dispatcher.InvokeAsync(() =>
+            {
+                var branch = updater.ResolvedBranch;
+                var state = updater.State;
+
+                if (branch == null)
+                {
+                    this.DalamudBranchTextBlock.Text = state == DalamudUpdater.DownloadState.NoIntegrity ? "Unknown (update failed)" : "Transmitting...";
+                }
+                else
+                {
+                    this.DalamudBranchTextBlock.Text = $"{branch.DisplayName} ({branch.Track})";
+
+                    if (state == DalamudUpdater.DownloadState.Running)
+                    {
+                        this.DalamudBranchTextBlock.Text += " - updating...";
+                    }
+                    else if (state == DalamudUpdater.DownloadState.NoIntegrity)
+                    {
+                        this.DalamudBranchTextBlock.Text += " - update failed";
+                    }
+                }
+
+                if (updater.PendingBetaKind is { } pending)
+                {
+                    this.DalamudBranchTextBlock.Text += $" - switching to {(string.IsNullOrEmpty(pending) ? "release" : pending)} next";
+                }
+            });
         }
 
         public void SetUpdater(DalamudUpdater updater)
         {
-            updater.ResolvedBranchChanged += OnResolvedBranchChanged;
-            OnResolvedBranchChanged(updater.ResolvedBranch);
+            updater.ResolvedBranchChanged += _ => UpdateBranchText(updater);
+            updater.StateChanged += _ => UpdateBranchText(updater);
+            updater.PendingRunChanged += () => UpdateBranchText(updater);
+            UpdateBranchText(updater);
         }
 
         public void ReloadSettings()
@@ -277,6 +307,12 @@ namespace XIVLauncher.Windows
                             CustomMessageBox.Show(Loc.Localize("IntegrityCheckValid", "Your game install seems to be valid."), "XIVLauncher", MessageBoxButton.OK,
                                 MessageBoxImage.Asterisk, parentWindow: Window.GetWindow(this));
                             break;
+
+                        case IntegrityCheck.CompareResult.ValidMissingExpansions:
+                            CustomMessageBox.Show(Loc.Localize("IntegrityCheckValidMissingExpansions",
+                                    "Your game install seems to be valid.\n\nSome expansions are not installed and were not checked."),
+                                "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Asterisk, parentWindow: Window.GetWindow(this));
+                            break;
                     }
                 });
             });
@@ -296,6 +332,11 @@ namespace XIVLauncher.Windows
         {
             if (string.IsNullOrEmpty(ViewModel.GamePath) || !GameHelpers.PathHasExistingInstall(ViewModel.GamePath))
                 return;
+
+            if (App.DalamudUpdater.State == DalamudUpdater.DownloadState.Running)
+            {
+                return;
+            }
 
             try
             {
@@ -379,14 +420,6 @@ namespace XIVLauncher.Windows
 
         private void OpenDalamudBranchSwitcher_OnClick(object sender, RoutedEventArgs e)
         {
-            // TODO: Queue this?
-            if (App.DalamudUpdater.State == DalamudUpdater.DownloadState.Running)
-            {
-                CustomMessageBox.Show(Loc.Localize("DalamudBranchSwitcherBusy", "Cannot switch Dalamud branches while an update is in progress.\nPlease wait a little while before trying again."),
-                    "XIVLauncher", MessageBoxButton.OK, MessageBoxImage.Warning, parentWindow: Window.GetWindow(this));
-                return;
-            }
-
             var window = new DalamudBranchSwitcherWindow
             {
                 Owner = Window.GetWindow(this)
@@ -496,15 +529,12 @@ namespace XIVLauncher.Windows
                 return;
             }
 
-            var dlg = new OpenFileDialog
+            var dlg = new SaveFileDialog
             {
-                Multiselect = false,
                 Title = "Select a location to save the backup file",
                 Filter = $"XIVLauncher Backup File (*{Backup.BACKUP_EXTENSION})|*{Backup.BACKUP_EXTENSION}",
-                ValidateNames = false,
-                CheckFileExists = false,
                 CheckPathExists = true,
-                FileName = $"xiv_{DateTime.Now:M_d_yy_HH_MM}" + Backup.BACKUP_EXTENSION
+                FileName = $"xiv_{DateTime.Now:M_d_yy_HH_mm}" + Backup.BACKUP_EXTENSION
             };
 
             if (!dlg.ShowDialog(parent).GetValueOrDefault(false))
@@ -613,6 +643,7 @@ namespace XIVLauncher.Windows
 
                 App.SetupSettings();
                 this.ReloadSettings();
+                BackupRestored?.Invoke(this, EventArgs.Empty);
 
                 CustomMessageBox.Show(Loc.Localize("BackupRestoreSuccess", "Backup restored successfully."), "XIVLauncher", parentWindow: parent);
             }
