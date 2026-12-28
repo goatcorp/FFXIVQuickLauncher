@@ -30,6 +30,7 @@ namespace XIVLauncher.Windows
         private ListViewItem draggedItem;
 
         public EventHandler<XivAccount> OnAccountSwitchedEventHandler;
+        public EventHandler<XivAccount> OnSavePasswordChangedEventHandler;
 
         public AccountSwitcher(AccountManager accountManager)
         {
@@ -243,9 +244,8 @@ namespace XIVLauncher.Windows
             var account = _accountManager.Accounts.First(a => a.Id == selectedEntry.Account.Id);
             var sharesPassword = _accountManager.SharesSavedPassword(account);
 
-            account.SavePassword = false;
-            account.Password = string.Empty;
-            _accountManager.Save();
+            _accountManager.ForgetPassword(account);
+            OnSavePasswordChangedEventHandler?.Invoke(this, account);
 
             if (!sharesPassword)
             {
@@ -284,6 +284,7 @@ namespace XIVLauncher.Windows
             var account = _accountManager.Accounts.First(a => a.Id == selectedEntry.Account.Id);
             account.SavePassword = true;
             _accountManager.Save();
+            OnSavePasswordChangedEventHandler?.Invoke(this, account);
         }
 
         private void AccountListView_OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

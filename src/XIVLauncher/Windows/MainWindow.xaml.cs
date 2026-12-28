@@ -563,6 +563,7 @@ namespace XIVLauncher.Windows
             }
 
             switcher.OnAccountSwitchedEventHandler += OnAccountSwitchedEventHandler;
+            switcher.OnSavePasswordChangedEventHandler += OnSavePasswordChangedEventHandler;
 
             switcher.Show();
         }
@@ -572,11 +573,20 @@ namespace XIVLauncher.Windows
             SwitchAccount(e, true);
         }
 
+        private void OnSavePasswordChangedEventHandler(object sender, XivAccount e)
+        {
+            if (e.Id != _accountManager.CurrentAccount?.Id)
+                return;
+
+            Model.IsSavePassword = e.SavePassword;
+        }
+
         private void SwitchAccount(XivAccount account, bool saveAsCurrent)
         {
             Model.Username = account.UserName;
             Model.IsOtp = account.UseOtp;
             Model.IsSteam = account.UseSteamServiceAccount;
+            Model.IsSavePassword = account.SavePassword;
             Model.IsAutoLogin = App.Settings.AutologinEnabled;
 
             LoginPassword.Password = account.SavePassword ? account.Password : string.Empty;

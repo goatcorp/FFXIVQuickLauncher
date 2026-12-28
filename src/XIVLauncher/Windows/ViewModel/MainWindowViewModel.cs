@@ -123,7 +123,7 @@ namespace XIVLauncher.Windows.ViewModel
                 if (IsLoggingIn)
                     return;
 
-                if (IsAutoLogin && App.Settings.HasShownAutoLaunchDisclaimer.GetValueOrDefault(false) == false)
+                if (IsSavePassword && IsAutoLogin && App.Settings.HasShownAutoLaunchDisclaimer.GetValueOrDefault(false) == false)
                 {
                     CustomMessageBox.Builder
                                     .NewFrom(Loc.Localize("AutoLoginIntro", "You are enabling Auto-Login.\nThis means that XIVLauncher will always log you in with the current account and you will not see this window.\n\nTo change settings and accounts, you have to hold the shift button on your keyboard while clicking the XIVLauncher icon."))
@@ -1269,7 +1269,7 @@ namespace XIVLauncher.Windows.ViewModel
                 {
                     var accountToSave = new XivAccount(username)
                     {
-                        SavePassword = true,
+                        SavePassword = IsSavePassword,
                         UseOtp = IsOtp,
                         UseSteamServiceAccount = IsSteam
                     };
@@ -1280,6 +1280,9 @@ namespace XIVLauncher.Windows.ViewModel
                 }
 
                 var currentAccount = AccountManager.CurrentAccount;
+
+                if (currentAccount.SavePassword != IsSavePassword)
+                    ApplySavePassword(currentAccount);
 
                 if (currentAccount.SavePassword && currentAccount.Password != password)
                 {
@@ -1310,6 +1313,32 @@ namespace XIVLauncher.Windows.ViewModel
                     .WithParentWindow(_window)
                     .Show();
             }
+        }
+
+        private void ApplySavePassword(XivAccount account)
+        {
+            if (IsSavePassword)
+            {
+                account.SavePassword = true;
+                AccountManager.Save();
+                return;
+            }
+
+            var sharesPassword = AccountManager.SharesSavedPassword(account);
+
+            AccountManager.ForgetPassword(account);
+
+            if (!sharesPassword)
+                return;
+
+            CustomMessageBox.Builder
+                .NewFrom(string.Format(Loc.Localize("AccountSwitcherSharedPasswordRemoved",
+                        "Passwords are saved per username, so the saved password of your other accounts with the username \"{0}\" has been removed as well."),
+                    account.UserName))
+                .WithImage(MessageBoxImage.Information)
+                .WithButtons(MessageBoxButton.OK)
+                .WithParentWindow(_window)
+                .Show();
         }
 
         private async Task<bool> HandleBootCheck()
@@ -1531,6 +1560,17 @@ namespace XIVLauncher.Windows.ViewModel
             }
         }
 
+        private bool _isSavePassword = true;
+        public bool IsSavePassword
+        {
+            get => _isSavePassword;
+            set
+            {
+                _isSavePassword = value;
+                OnPropertyChanged(nameof(IsSavePassword));
+            }
+        }
+
         private bool _isOtp;
         public bool IsOtp
         {
@@ -1638,6 +1678,7 @@ namespace XIVLauncher.Windows.ViewModel
         {
             LoginUsernameLoc = Loc.Localize("LoginBoxUsername", "Username");
             LoginPasswordLoc = Loc.Localize("LoginBoxPassword", "Password");
+            SavePasswordLoc = Loc.Localize("LoginBoxSavePassword", "Save password");
             AutoLoginLoc = Loc.Localize("LoginBoxAutoLogin", "Log in automatically");
             OtpLoc = Loc.Localize("LoginBoxOtp", "Use One-Time-Passwords");
             SteamLoc = Loc.Localize("LoginBoxSteam", "Use Steam service account");
@@ -1660,6 +1701,7 @@ namespace XIVLauncher.Windows.ViewModel
 
         public string LoginUsernameLoc { get; private set; }
         public string LoginPasswordLoc { get; private set; }
+        public string SavePasswordLoc { get; private set; }
         public string AutoLoginLoc { get; private set; }
         public string OtpLoc { get; private set; }
         public string SteamLoc { get; private set; }

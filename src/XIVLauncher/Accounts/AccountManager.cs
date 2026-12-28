@@ -45,6 +45,13 @@ namespace XIVLauncher.Accounts
             existingAccount.Password = password;
         }
 
+        public void ForgetPassword(XivAccount account)
+        {
+            account.SavePassword = false;
+            account.Password = string.Empty;
+            Save();
+        }
+
         public void UpdateLastSuccessfulOtp(XivAccount account, string lastOtp)
         {
             var existingAccount = account == null ? null : Accounts.FirstOrDefault(a => a.Id == account.Id);

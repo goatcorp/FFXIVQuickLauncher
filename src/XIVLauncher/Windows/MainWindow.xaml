@@ -233,7 +233,7 @@
                                         </materialDesign:TransitionerSlide.BackwardWipe>
 
                                         <DockPanel
-                                            Margin="30,18,30,18">
+                                            Margin="30,10,30,10">
                                             <TextBox
                                                 DockPanel.Dock="Top"
                                                 x:Name="LoginUsername"
@@ -255,11 +255,20 @@
 
                                             <CheckBox
                                                 DockPanel.Dock="Top"
-                                                Content="{Binding AutoLoginLoc}"
+                                                Content="{Binding SavePasswordLoc}"
                                                 HorizontalAlignment="Left"
                                                 Margin="0,14,0,0"
                                                 VerticalAlignment="Top"
+                                                x:Name="SavePasswordCheckBox"
+                                                IsChecked="{Binding IsSavePassword}" />
+                                            <CheckBox
+                                                DockPanel.Dock="Top"
+                                                Content="{Binding AutoLoginLoc}"
+                                                HorizontalAlignment="Left"
+                                                Margin="0,4,0,0"
+                                                VerticalAlignment="Top"
                                                 x:Name="AutoLoginCheckBox"
+                                                IsEnabled="{Binding IsSavePassword}"
                                                 IsChecked="{Binding IsAutoLogin}" />
                                             <CheckBox
                                                 DockPanel.Dock="Top"
