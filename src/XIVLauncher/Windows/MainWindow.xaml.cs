@@ -88,7 +88,7 @@ namespace XIVLauncher.Windows
                 }
             };
 
-            Title += " " + AppUtil.GetGitHash();
+            Title += " " + (DebugHelpers.IsDebugBuild ? AppUtil.GetGitHash() : "v" + AppUtil.GetAssemblyVersion());
 
             if (AppUtil.IsDisableUpdates)
             {
