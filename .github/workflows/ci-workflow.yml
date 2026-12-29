@@ -18,7 +18,7 @@ jobs:
         run: git submodule update --init --recursive
       - name: Install VPK
         run: |
-          dotnet tool install -g vpk
+          dotnet tool install -g vpk --version 1.2.161
       - name: Publish XIVLauncher
         run: |
           cd src/XIVLauncher

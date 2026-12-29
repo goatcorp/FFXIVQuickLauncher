@@ -338,9 +338,17 @@ namespace XIVLauncher
 
                 var updateManager = updateResult.Manager;
                 var updateInfo = await updateManager.CheckForUpdatesAsync().ConfigureAwait(false);
+                var attemptedVersion = TakeAttemptedVersion();
 
                 if (updateInfo != null)
                 {
+                    if (attemptedVersion == updateInfo.TargetFullRelease.Version.ToString())
+                    {
+                        Log.Error("Update to {Version} was attempted, but did not install", attemptedVersion);
+                        ExitWithApplyError();
+                        return;
+                    }
+
                     Log.Information("Downloading update {Version}", updateInfo.TargetFullRelease.Version);
                     await updateManager.DownloadUpdatesAsync(updateInfo).ConfigureAwait(false);
 
@@ -427,19 +435,57 @@ namespace XIVLauncher
         {
             try
             {
+                SaveAttemptedVersion(info.TargetFullRelease.Version.ToString());
+
                 var restartArgs = Environment.GetCommandLineArgs().Skip(1).ToArray();
                 manager.ApplyUpdatesAndRestart(info, restartArgs);
             }
             catch (Exception ex)
             {
                 Log.Error(ex, "Could not apply update");
-                CustomMessageBox.Show(Loc.Localize("updateapplyerror", "XIVLauncher could not install a pending update. Please restart XIVLauncher to try again.\nYou may have to exclude XIVLauncher from your antivirus.\n\nIf this error persists, please report it."),
-                    "XIVLauncher",
-                    MessageBoxButton.OK,
-                    MessageBoxImage.Error, showOfficialLauncher: true);
-
-                Environment.Exit(1);
+                SaveAttemptedVersion(null);
+                ExitWithApplyError();
             }
+        }
+
+        private static string? TakeAttemptedVersion()
+        {
+            try
+            {
+                var version = App.Settings.AttemptedUpdateVersion;
+
+                if (version != null)
+                    App.Settings.AttemptedUpdateVersion = null;
+
+                return version;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Could not take attempted update version");
+                return null;
+            }
+        }
+
+        private static void SaveAttemptedVersion(string? version)
+        {
+            try
+            {
+                App.Settings.AttemptedUpdateVersion = version;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Could not save attempted update version");
+            }
+        }
+
+        private static void ExitWithApplyError()
+        {
+            CustomMessageBox.Show(Loc.Localize("updateapplyerror", "XIVLauncher could not install a pending update. Please restart XIVLauncher to try again.\nYou may have to exclude XIVLauncher from your antivirus.\n\nIf this error persists, please report it."),
+                "XIVLauncher",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error, showOfficialLauncher: true);
+
+            Environment.Exit(1);
         }
     }
 }
